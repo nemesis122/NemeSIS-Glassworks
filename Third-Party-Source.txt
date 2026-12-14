@@ -1,0 +1,28 @@
+Third-party source and notices for NemeSIS Glassworks 1.1.0
+
+The following MPL-2.0 components retain their original license. See
+OpenHardwareMonitor-MPL-2.0.txt in the notices folder for the license text.
+
+Open Hardware Monitor driverless subset
+The exact modified source for the included driverless subset is provided
+in the accompanying OpenHardwareMonitor-Driverless-Source.zip.
+
+LibreHardwareMonitorLib 0.9.6
+https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/3d331e3370efb858411f19511373eff65a218701
+
+BlackSharp.Core 1.0.7
+https://github.com/Blacktempel/BlackSharp/tree/c70b735c6cec123ee8a046ac4a0bc6c606f52cf0
+
+DiskInfoToolkit 1.1.2
+https://github.com/Blacktempel/DiskInfoToolkit/tree/25319eae5781e75bcf141e844ceab2afe94d40ea
+
+RAMSPDToolkit-NDD 1.4.2
+https://github.com/Blacktempel/RAMSPDToolkit/tree/3b47b960e0830fef344624ad5e389675d5f0a1ce
+
+The MIT notice included for Glassworks 1.0.0 also accompanies the 1.1.0
+distribution for the earlier MIT-licensed material.
+https://github.com/nemesis122/NemeSIS-Glassworks/tree/v1.0.0
+
+See the individual package and font license notices for the remaining
+redistributed components. The Personal Use License applies to proprietary
+additions and does not alter third-party or previously granted rights.
