@@ -1,0 +1,182 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Styling;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Vitra.App;
+using Vitra.Core;
+
+// Screenshots of the real app windows (settings pages and the sidebar control), rendered headless.
+string output = Path.GetFullPath(args.FirstOrDefault() ?? "ui");
+Directory.CreateDirectory(output);
+AppBuilder.Configure<ShotApp>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+
+var controller = new Controller(null!, demo: true) { ReadOnlySettings = true };
+controller.ReadOnce();
+
+void Shot(Window w, string name)
+{
+    w.Show();
+    for (int i = 0; i < 6; i++) { Dispatcher.UIThread.RunJobs(); w.CaptureRenderedFrame(); }
+    using var frame = w.CaptureRenderedFrame() ?? throw new InvalidOperationException(name);
+    frame.Save(Path.Combine(output, name + ".png"));
+}
+
+var settings = new SettingsWindow(controller);
+bool realSidebar = Designs.All[0].IsRealSidebar();
+foreach (string page in new[] { "Designs", "Position & Layout", "Sensors", "Colours", "Warnings", "Animation", "Extras", "About" })
+{
+    var nav = settings.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == page));
+    nav?.Command?.Execute(null);
+    nav?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+    Shot(settings, "settings-" + page.Split(' ')[0].ToLowerInvariant());
+    if (page == "Extras")
+    {
+        // switch the phone view on: the page shows the address and the QR code
+        var tg = settings.GetVisualDescendants().OfType<ToggleSwitch>().FirstOrDefault();
+        if (tg != null) { tg.IsChecked = true; for (int i = 0; i < 6; i++) Dispatcher.UIThread.RunJobs(); Shot(settings, "settings-extras-on"); tg.IsChecked = false; Dispatcher.UIThread.RunJobs(); }
+    }
+    if (page == "Designs")
+        foreach (var (y, n) in new[] { (900.0, 2), (2200.0, 3) })
+        {
+            var sv = settings.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(v => v.Extent.Height > 2000);
+            if (sv == null) break;
+            sv.Offset = new Avalonia.Vector(0, y);
+            Shot(settings, "settings-designs-" + n);
+            sv.Offset = new Avalonia.Vector(0, 0);
+        }
+    if (page == "Designs")
+    {
+        // the group buttons: one group alone, a search inside it, a search with no result, and back to all
+        Button Chip(string start) => settings.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Content is string c && c.StartsWith(start));
+        void Click(Button b) => b?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var box = settings.GetVisualDescendants().OfType<TextBox>().FirstOrDefault();
+        if (settings.GetVisualDescendants().OfType<Button>().Any(b => b.Content is StackPanel p &&
+            p.Children.OfType<TextBlock>().Any(t => t.Text == Designs.Mechanics)))
+            throw new InvalidOperationException("Duplicate Mechanics navigation item");
+        var mechanics = Chip(Designs.Mechanics) ?? throw new InvalidOperationException("Missing Mechanics filter");
+        Click(mechanics);
+        Shot(settings, "settings-mechanics");
+        var cards = settings.GetVisualDescendants().OfType<Button>().Where(b => Equals(ToolTip.GetTip(b), Designs.Mechanics)).ToList();
+        int expectedCards = Designs.All.Count(d => d.Family == Designs.Mechanics);
+        if (cards.Count != expectedCards) throw new InvalidOperationException($"Mechanics cards: {cards.Count}, expected {expectedCards}");
+        Console.WriteLine($"{Designs.Mechanics}: {cards.Count} cards");
+        var mechanicsScroll = settings.GetVisualDescendants().OfType<ScrollViewer>()
+            .OrderByDescending(x => x.Extent.Height).FirstOrDefault();
+        if (mechanicsScroll != null)
+        {
+            mechanicsScroll.Offset = new Vector(0, Math.Max(0, mechanicsScroll.Extent.Height - mechanicsScroll.Viewport.Height));
+            Shot(settings, "settings-mechanics-workshop");
+            mechanicsScroll.Offset = new Vector(0, 0);
+        }
+        Click(realSidebar ? mechanics : Chip("Real 3D")); Shot(settings, "settings-designs-group");
+        if (box != null) { box.Text = realSidebar ? "Glass" : "ring"; Shot(settings, "settings-designs-group-search"); box.Text = "zzzz"; Shot(settings, "settings-designs-none"); box.Text = ""; }
+        Click(Chip("All ")); Shot(settings, "settings-designs-back");
+    }
+    if (page is "Animation" or "About")
+    {
+        // long pages: one more picture scrolled to the end
+        var sv = settings.GetVisualDescendants().OfType<ScrollViewer>().OrderByDescending(v => v.Extent.Height).FirstOrDefault();
+        if (sv != null && sv.Extent.Height > sv.Viewport.Height + 20)
+        {
+            sv.Offset = new Avalonia.Vector(0, sv.Extent.Height - sv.Viewport.Height);
+            Shot(settings, "settings-" + page.ToLowerInvariant() + "-2");
+            sv.Offset = new Avalonia.Vector(0, 0);
+        }
+    }
+}
+settings.Close();
+
+foreach (Edge edge in new[] { Edge.Right, Edge.Top })
+{
+    var s = controller.Settings.Copy(); s.Edge = edge; s.Animation = false;
+    var view = new GlassView(s);
+    view.Apply(s);
+    view.Update(controller.LastReadout!);
+    var win = new Window { Content = view, Width = edge == Edge.Top ? 1920 : 380, Height = edge == Edge.Top ? 220 : 1080, Background = Avalonia.Media.Brushes.Black };
+    Shot(win, "sidebar-" + edge.ToString().ToLowerInvariant());
+    win.Close();
+}
+{
+    var s = controller.Settings.Copy(); s.Columns = 2; s.Animation = false;
+    var view = new GlassView(s); view.Apply(s); view.Update(controller.LastReadout!);
+    var win = new Window { Content = view, Width = 760, Height = 1080, Background = Avalonia.Media.Brushes.Black };
+    Shot(win, "sidebar-wide"); win.Close();
+}
+{ var aw = new AlarmWindow("CPU 97 °C", 95, 10); Shot(aw, "alarm"); aw.Close(); }
+// Essentials: one column and two columns
+foreach (int cols in new[] { 1, 2 })
+{
+    var s = controller.Settings.Copy(); s.Columns = cols; s.Essentials = true; s.Animation = false;
+    var view = new GlassView(s); view.Apply(s); view.Update(controller.LastReadout!);
+    var win = new Window { Content = view, Width = cols == 2 ? 760 : 380, Height = 1080, Background = Avalonia.Media.Brushes.Black };
+    Shot(win, cols == 2 ? "sidebar-essentials-wide" : "sidebar-essentials"); win.Close();
+}
+// Soft design change: a picture in the middle of the blend
+{
+    var s = controller.Settings.Copy(); s.Animation = true; s.Design = realSidebar ? Designs.RealGlass : "glass-cylinders";
+    var view = new GlassView(s); view.Apply(s); view.Update(controller.LastReadout!);
+    var win = new Window { Content = view, Width = 380, Height = 1080, Background = Avalonia.Media.Brushes.Black };
+    win.Show(); for (int i = 0; i < 4; i++) { Dispatcher.UIThread.RunJobs(); win.CaptureRenderedFrame(); }
+    var s2 = s.Copy(); s2.Design = realSidebar ? Designs.RealRack : "lux-liquid-orbs"; view.Apply(s2); view.Update(controller.LastReadout!);
+    Thread.Sleep(300);
+    Shot(win, "soft-change-middle"); Thread.Sleep(500); Shot(win, "soft-change-end"); win.Close();
+}
+// Sweep after a design change: pictures at .2 s, .4 s and .8 s
+{
+    var s = controller.Settings.Copy(); s.Animation = true; s.Design = realSidebar ? Designs.RealGlass : "glass-cylinders"; s.SoftDesignChange = false;
+    var view = new GlassView(s); view.Apply(s); view.Update(controller.LastReadout!);
+    var win = new Window { Content = view, Width = 380, Height = 1080, Background = Avalonia.Media.Brushes.Black };
+    win.Show(); for (int i = 0; i < 4; i++) { Dispatcher.UIThread.RunJobs(); win.CaptureRenderedFrame(); }
+    var s2 = s.Copy(); s2.Design = realSidebar ? Designs.RealRack : "lux-chronograph"; view.Apply(s2);
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    foreach (int ms in new[] { 200, 400, 800, 1200 }) { while (sw.ElapsedMilliseconds < ms) Thread.Sleep(5); view.InvalidateVisual(); Shot(win, "sweep-" + ms); Console.WriteLine($"sweep shot {ms} at {sw.ElapsedMilliseconds} ms"); }
+    win.Close();
+}
+// Phone view: the server answers on this machine with the page, a picture, and "not found"
+{
+    var phone = new PhoneServer(() => controller.LastReadout, () => controller.Settings);
+    phone.Apply(true, 18765);
+    Console.WriteLine($"phone: running {phone.Running}, error {phone.Error ?? "none"}, address {PhoneServer.LocalAddress() ?? "none"}");
+    using var http = new HttpClient();
+    string page = http.GetStringAsync("http://127.0.0.1:18765/").Result;
+    byte[] jpg = http.GetByteArrayAsync("http://127.0.0.1:18765/frame.jpg?w=720").Result;
+    File.WriteAllBytes(Path.Combine(output, "phone-frame.jpg"), jpg);
+    var miss = http.GetAsync("http://127.0.0.1:18765/settings.json").Result;
+    var post = http.PostAsync("http://127.0.0.1:18765/", new StringContent("x")).Result;
+    Console.WriteLine($"phone: page {page.Length} chars, has img {page.Contains("frame.jpg")}, frame {jpg.Length} bytes, other path {(int)miss.StatusCode}, POST {(int)post.StatusCode}");
+    Console.WriteLine($"phone: private 192.168.1.20 {PhoneServer.IsPrivate(System.Net.IPAddress.Parse("192.168.1.20"))}, 10.0.0.5 {PhoneServer.IsPrivate(System.Net.IPAddress.Parse("10.0.0.5"))}, 8.8.8.8 {PhoneServer.IsPrivate(System.Net.IPAddress.Parse("8.8.8.8"))}, 172.32.0.1 {PhoneServer.IsPrivate(System.Net.IPAddress.Parse("172.32.0.1"))}");
+    // the live stream: count the pictures in two seconds for each motion setting
+    foreach (int sm in new[] { 0, 1, 2 })
+    {
+        controller.Settings.PhoneSmooth = sm;
+        using var c2 = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        using var resp = c2.GetAsync("http://127.0.0.1:18765/stream.mjpg?w=720", HttpCompletionOption.ResponseHeadersRead).Result;
+        using var st = resp.Content.ReadAsStreamAsync().Result;
+        var buf2 = new byte[1 << 16]; int frames = 0; long bytes = 0; var t0 = System.Diagnostics.Stopwatch.StartNew(); var text = new System.Text.StringBuilder();
+        while (t0.ElapsedMilliseconds < 2000) { int n2 = st.Read(buf2, 0, buf2.Length); if (n2 <= 0) break; bytes += n2; text.Append(System.Text.Encoding.Latin1.GetString(buf2, 0, n2)); }
+        frames = System.Text.RegularExpressions.Regex.Matches(text.ToString(), "--frame").Count;
+        Console.WriteLine($"phone stream smooth {sm}: {resp.Content.Headers.ContentType}, {frames} frames in 2 s, {bytes / 1024} KB");
+    }
+    controller.Settings.PhoneSmooth = 1;
+    string st0 = http.GetStringAsync("http://127.0.0.1:18765/state.json").Result;
+    controller.LastReadout!.Alarm = "CPU 97 °C";
+    string st1 = http.GetStringAsync("http://127.0.0.1:18765/state.json").Result;
+    controller.LastReadout.Alarm = null;
+    Console.WriteLine($"phone state: {st0} -> {st1}");
+    phone.Apply(false, 18765);
+    // Rebind the exact endpoint to verify closure without enumerating system-wide listeners.
+    if (phone.Running) throw new InvalidOperationException("Phone listener still open after shutdown");
+    var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Any,18765) { ExclusiveAddressUse = true };
+    try { probe.Start(1); }
+    finally { probe.Stop(); }
+    Console.WriteLine("phone: off again -> closed True");
+}
+Console.WriteLine("ok");
+
+public sealed class ShotApp : Application
+{
+    public override void Initialize() { Styles.Add(new FluentTheme()); RequestedThemeVariant = ThemeVariant.Dark; VitraApp.UseGold(this); }
+}

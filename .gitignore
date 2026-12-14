@@ -1,0 +1,8 @@
+bin/
+obj/
+*.user
+node_modules/
+shots/
+glassworks-settings.json
+publish/
+test-results/
