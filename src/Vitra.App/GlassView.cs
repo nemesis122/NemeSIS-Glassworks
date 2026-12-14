@@ -143,8 +143,17 @@ public sealed class GlassView : Control
         var p = e.GetPosition(this);
         SKRect ar; lock (adminGate) ar = adminRect;
         if (e.InitialPressMouseButton == MouseButton.Left && !ar.IsEmpty && ar.Contains((float)p.X, (float)p.Y)) { if (readout?.NeedsAdmin == false && readout.NeedsDriver) DriverRequested?.Invoke(); else ElevateRequested?.Invoke(); return; }
-        bool sideHeader = settings.Horizontal && !Designs.Get(settings.Design).IsRealSidebar();
-        if (e.InitialPressMouseButton == MouseButton.Right || (sideHeader ? p.X < 80 : p.Y < 52)) SettingsRequested?.Invoke();
+        if (e.InitialPressMouseButton == MouseButton.Right || InSettingsHeader(p)) SettingsRequested?.Invoke();
+    }
+
+    private bool InSettingsHeader(Point position)
+    {
+        var design = Designs.Get(settings.Design);
+        if (settings.Horizontal && !design.IsRealSidebar()) return position.X < 80;
+        if (settings.Horizontal || design.GlassworksVariant <= 0) return position.Y < 52;
+        double width = Math.Min(Bounds.Width, Bounds.Height * .61);
+        return Math.Abs(position.X - Bounds.Width / 2) <= width / 2
+            && position.Y < Bounds.Height * 52 / 760;
     }
 
     private static readonly Cursor Hand = new(StandardCursorType.Hand);
@@ -154,7 +163,12 @@ public sealed class GlassView : Control
         // the header (logo, clock, gear) is the settings button: show a hand there
         var p = e.GetPosition(this);
         SKRect ar; lock (adminGate) ar = adminRect;
-        Cursor = (settings.Horizontal ? p.X < 80 : p.Y < 52) || (!ar.IsEmpty && ar.Contains((float)p.X, (float)p.Y)) ? Hand : Cursor.Default;
+        bool overAccess = !ar.IsEmpty && ar.Contains((float)p.X, (float)p.Y);
+        Cursor = InSettingsHeader(p) || overAccess ? Hand : Cursor.Default;
+        string? hint = !overAccess ? null : readout?.NeedsAdmin == true
+            ? "Some hardware readings are unavailable. Click to restart as administrator."
+            : "Install the hardware monitoring driver.";
+        if (!Equals(ToolTip.GetTip(this), hint)) ToolTip.SetTip(this, hint);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { animating = false; frames.Stop(); base.OnDetachedFromVisualTree(e); }

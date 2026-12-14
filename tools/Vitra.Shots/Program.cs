@@ -9,6 +9,56 @@ Directory.CreateDirectory(output);
 bool all = args.Contains("--all");
 string logoPath = Path.Combine(AppContext.BaseDirectory, "nemesis.png");
 using SKImage? logo = File.Exists(logoPath) ? SKImage.FromEncodedData(logoPath) : null;
+bool motionReel = args.Contains("--motion-reel");
+if (motionReel || args.Contains("--cascade-motion"))
+{
+    var settings = new VitraSettings
+    {
+        Design = "glassworks-cascade-gate",
+        Edge = Edge.Right,
+        Animation = true,
+        FxHeroMotion = true
+    };
+    string[] sceneDesigns = motionReel
+        ? ["glassworks-gpu-turbine", "glassworks-bellows-foundry", "glassworks-piston-bridge", "glassworks-etched-labyrinth"]
+        : [settings.Design];
+    int sidebarWidth = motionReel ? 360 : 540;
+    int sidebarHeight = sidebarWidth * 2;
+    var builder = new ReadoutBuilder();
+    var demo = Profiles.Get("amd-nvidia", 1);
+    using var surface = SKSurface.Create(new SKImageInfo(sidebarWidth * sceneDesigns.Length, sidebarHeight));
+    for (int frame = 0; frame < 240; frame++)
+    {
+        float time = frame / 30f;
+        float fraction = time < 3.5f ? Smooth((time - .7f) / 2.8f) : 1 - Smooth((time - 4.6f) / 2.9f);
+        double load = 10 + 90 * fraction;
+        var cpu = demo.Cpu! with
+        {
+            Load = load,
+            CoreLoads = demo.Cpu!.CoreLoads.Select(core => Math.Min(100, (.5 + core / 140) * load)).ToArray()
+        };
+        var gpu = demo.Gpus.Select(unit => unit with { Load = load }).ToArray();
+        var readout = builder.Build(demo with { Cpu = cpu, Gpus = gpu }, settings);
+        surface.Canvas.Clear(SKColors.Black);
+        for (int i = 0; i < sceneDesigns.Length; i++)
+        {
+            settings.Design = sceneDesigns[i];
+            using var origin = new SKAutoCanvasRestore(surface.Canvas);
+            surface.Canvas.Translate(i * sidebarWidth, 0);
+            new Scene(surface.Canvas, readout, settings, time, logo).Draw(sidebarWidth, sidebarHeight, "14:27");
+        }
+        using var image = surface.Snapshot();
+        using var encoded = image.Encode(SKEncodedImageFormat.Jpeg, 93);
+        File.WriteAllBytes(Path.Combine(output, $"water-{frame:D3}.jpg"), encoded.ToArray());
+    }
+    return 0;
+
+    static float Smooth(float value)
+    {
+        float x = Math.Clamp(value, 0, 1);
+        return x * x * (3 - 2 * x);
+    }
+}
 var designs = Environment.GetEnvironmentVariable("DESIGNS") is string ds && ds.Length > 0 ? ds.Split(',') : Designs.All.Select(d => d.Id).ToArray();
 var profiles = all ? Profiles.Names : new[] { "amd-nvidia" };
 bool fullMode = Environment.GetEnvironmentVariable("FULL") == "1";
@@ -28,6 +78,8 @@ foreach (string lower in all && !fullMode ? new[] { "auto", "glass", "rgb", "3d"
 foreach (int cols in !fullMode && edge == Edge.Right && (lower == "auto" || !all) ? new[] { 1, 2 } : new[] { 1 })
 {
     var set = new VitraSettings { Design = id, Edge = edge, LowerPart = lower, Columns = cols, Fullscreen = fullMode, FullscreenLayout = fullMode ? fullLayout : "middle", Essentials = essMode };
+    if (int.TryParse(Environment.GetEnvironmentVariable("SIDEBAR_WIDTH"), out int sidebarWidth))
+        set.SidebarWidth = Math.Clamp(sidebarWidth, VitraSettings.MinSidebarWidth, VitraSettings.MaxSidebarWidth);
     if (int.TryParse(Environment.GetEnvironmentVariable("OPACITY"), out int op)) set.Opacity = op;
     if (Environment.GetEnvironmentVariable("STRIPS") == "0") set.TextStrips = false;
     if (Environment.GetEnvironmentVariable("IGPU") == "1") foreach (var k in new[] { "igpu.temp", "igpu.load", "igpu.power" }) set.Sensors[k] = true;

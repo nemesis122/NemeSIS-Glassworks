@@ -107,7 +107,7 @@ public sealed class Controller
             }
             else if (settings.KnownFans.Count != knownBefore) Save();
             Alert(r);
-            r.NeedsAdmin = NeedsAdmin; r.NeedsDriver = NeedsDriver;
+            r.NeedsAdmin = NeedsAdminFor(r); r.NeedsDriver = NeedsDriver;
             LastReadout = r;
             window?.View.Update(r);
             settingsWindow?.Refresh(r);
@@ -117,7 +117,10 @@ public sealed class Controller
     }
 
     public VitraSettings Settings => settings;
-    private bool NeedsAdmin => !demo && OperatingSystem.IsWindows() && !Platform.IsAdministrator;
+    private bool NeedsAdminFor(Readout readout) =>
+        !demo && OperatingSystem.IsWindows() && !Platform.IsAdministrator &&
+        (readout.Cpu?.Temp == null || readout.Drives.Count == 0 ||
+            readout.Drives.Any(drive => drive.Read == "—" && drive.Write == "—"));
     private bool NeedsDriver => !demo && OperatingSystem.IsWindows() && settings.PawnIoHint && !PawnIo.Installed;
 
     /// <summary>"Install PawnIO" in the sidebar or the settings: downloads the official signed installer and
@@ -175,7 +178,7 @@ public sealed class Controller
         window?.Apply(s);
         if (s.PhoneView) phone ??= new PhoneServer(() => LastReadout, () => settings);
         phone?.Apply(s.PhoneView, s.PhonePort);
-        if (Last != null) { LastReadout = builder.Build(Last, s); LastReadout.Alarm = s.Alarm ? alarm.Active : null; LastReadout.NeedsAdmin = NeedsAdmin; LastReadout.NeedsDriver = NeedsDriver; window?.View.Update(LastReadout); }
+        if (Last != null) { LastReadout = builder.Build(Last, s); LastReadout.Alarm = s.Alarm ? alarm.Active : null; LastReadout.NeedsAdmin = NeedsAdminFor(LastReadout); LastReadout.NeedsDriver = NeedsDriver; window?.View.Update(LastReadout); }
         timer.Interval = TimeSpan.FromMilliseconds(s.IntervalMs);
     }
 

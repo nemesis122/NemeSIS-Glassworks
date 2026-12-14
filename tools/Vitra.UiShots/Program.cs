@@ -24,6 +24,20 @@ void Shot(Window w, string name)
     frame.Save(Path.Combine(output, name + ".png"));
 }
 
+if (args.Contains("--glassworks-designs"))
+{
+    foreach (var design in Designs.All.Where(d => d.GlassworksVariant > 0))
+    {
+        var s = new VitraSettings { Design = design.Id, Edge = Edge.Right, Animation = false };
+        var view = new GlassView(s);
+        view.Update(controller.LastReadout!);
+        var window = new Window { Content = view, Width = 500, Height = 1000, Background = Avalonia.Media.Brushes.Black };
+        Shot(window, $"{design.GlassworksVariant:D2}-{design.Id}");
+        window.Close();
+    }
+    return;
+}
+
 var settings = new SettingsWindow(controller);
 bool realSidebar = Designs.All[0].IsRealSidebar();
 foreach (string page in new[] { "Designs", "Position & Layout", "Sensors", "Colours", "Warnings", "Animation", "Extras", "About" })

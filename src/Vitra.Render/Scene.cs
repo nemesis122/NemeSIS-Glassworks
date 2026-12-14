@@ -82,11 +82,14 @@ public sealed class Scene
         Backdrop.Paint(C, set, r, width, height, g.T);
         if (design.IsRealSidebar())
         {
-            adminInHeader = ButtonOn;
-            var header = new SKRect(12,5,width - 12,42);
-            HeaderBlock(header,clock);
-            var art = new RealSidebar(C,ink,set,r,HeroReadout ?? r,g.T,design.Hero == Designs.RealRack);
-            art.Draw(width,height);
+            var art = new RealSidebar(C,ink,set,r,HeroReadout ?? r,g.T,design);
+            if (art.DrawReference(width, height, clock, out var adminButton))
+                AdminButton = Local(adminButton);
+            else
+            {
+                AdminButton = Local(art.DrawWorkshopHeader(width, clock));
+                art.Draw(width,height);
+            }
         }
         else if (set.Fullscreen) DrawFull(width, height, clock); else if (set.Horizontal) DrawBar(width, height, clock); else if (set.Columns == 2) DrawWide(width, height, clock); else DrawSidebar(width, height, clock);
         if (r.Alarm != null) AlarmFrame(width, height);

@@ -29,6 +29,8 @@ public sealed record Snapshot(DateTime Time, CpuInfo? Cpu, IReadOnlyList<GpuInfo
 	public SystemInfo? System { get; init; }
 
 	public IReadOnlyList<VolumeInfo> Volumes { get; init; } = Array.Empty<VolumeInfo>();
+    /// <summary>Throughput sampled on the Windows C: volume, if its counters are available.</summary>
+    public (double? Read, double? Write)? SystemVolumeRates { get; init; }
 
 	public FpsInfo? Fps { get; init; }
 	public double? RefreshHz { get; init; }

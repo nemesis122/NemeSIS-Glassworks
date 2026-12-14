@@ -1,0 +1,14 @@
+NemeSIS Glassworks 1.1.0 — Personal Use License
+Copyright (c) 2026 NemeSIS
+
+NemeSIS grants individuals permission to install and run the proprietary
+NemeSIS portions of Glassworks 1.1.0 free of charge for personal, noncommercial
+use. Commercial use or redistribution of the proprietary portions requires
+separate permission from NemeSIS. All other rights in the proprietary
+portions are reserved, subject to applicable law.
+
+This permission applies to new NemeSIS-owned code, designs and artwork
+distributed with version 1.1.0 to the extent they are proprietary. It does not
+limit any rights already granted under the MIT license for version 1.0.0 or
+any rights granted by the separate licenses of open-source components.
+For those components, see the accompanying third-party notices.

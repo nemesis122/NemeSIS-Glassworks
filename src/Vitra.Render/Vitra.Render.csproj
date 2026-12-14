@@ -4,7 +4,9 @@
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="2.88.9" />
     <EmbeddedResource Include="Fonts\*.*" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Vitra.App\Assets\nemesis-256.png" LogicalName="brand/nemesis.png" />
     <EmbeddedResource Include="RealSidebar\**\*.png" LogicalName="real/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="ConceptSidebars\*.png" LogicalName="concepts/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup><ProjectReference Include="..\Vitra.Core\Vitra.Core.csproj" /></ItemGroup>
 </Project>

@@ -120,7 +120,11 @@ public sealed class ReadoutBuilder
         {
             if (!present) return false;
             found.Add(new SensorSwitch(key, section, label, live));
-            return set.IsOn(key);
+            // These are the fixed Glassworks instruments; old per-sensor preferences must not
+            // silently blank a CPU/GPU/core, drive, or network panel after upgrading.
+            bool required = key is "cpu.temp" or "cpu.load" or "cpu.cores" or "gpu.temp" or "gpu.load" or "net.dl" or "net.up"
+                || key.StartsWith("drive.", StringComparison.Ordinal);
+            return required || set.IsOn(key);
         }
 
         // Network totals for "today".
@@ -229,19 +233,26 @@ public sealed class ReadoutBuilder
             ramAvailableGb = m.AvailableGb;
         }
 
-        // Drives in system order (C: first).
+        // Glassworks displays a single system-volume instrument.
         var drives = new List<DriveRow>();
-        int di = 0;
-        foreach (DiskInfo d in DriveOrdering.Order(s.Disks))
+        const string systemDrive = "C:";
+        const string driveKey = "drive.c";
+        var disk = s.Disks.FirstOrDefault(d => DriveOrdering.HasLetter(d, 'C'));
+        var volume = s.Volumes.FirstOrDefault(v => v.Name.TrimEnd('\\', '/').Equals(systemDrive, StringComparison.OrdinalIgnoreCase));
+        if (disk != null || volume != null || s.SystemVolumeRates.HasValue)
         {
-            string letters = string.IsNullOrWhiteSpace(d.Letters) ? d.Name : d.Letters.Split(',', ' ').First(x => x.Length > 0);
-            string key = "drive." + Key(string.IsNullOrWhiteSpace(d.Letters) ? d.Id : d.Letters);
-            if (On(key, "Drives", letters + "  " + d.Name, N(d.Temperature) + " °C"))
-                drives.Add(new DriveRow(key, letters, d.Name, d.Temperature, RateText(d.ReadBytesPerSecond), RateText(d.WriteBytesPerSecond),
-                    Pct(d.UsedPercent), di++ % 2 == 0 ? Tone.Drive : Tone.Drive2)
+            // A physical disk with multiple mounted volumes cannot stand in for C: I/O.
+            bool useDiskRates = disk != null && !DriveOrdering.HasOtherLetters(disk, 'C');
+            double? read = s.SystemVolumeRates?.Read ?? (useDiskRates ? disk?.ReadBytesPerSecond : null);
+            double? write = s.SystemVolumeRates?.Write ?? (useDiskRates ? disk?.WriteBytesPerSecond : null);
+            double? used = volume?.TotalGb > 0 ? (1 - volume.FreeGb / volume.TotalGb) * 100 : useDiskRates ? disk?.UsedPercent : null;
+            string name = disk?.Name ?? systemDrive;
+            if (On(driveKey, "Drives", systemDrive, N(disk?.Temperature) + " °C"))
+                drives.Add(new DriveRow(driveKey, systemDrive, name, disk?.Temperature, RateText(read), RateText(write),
+                    Pct(used), Tone.Drive)
                 {
-                    ReadFill = Scale(key + ".read", d.ReadBytesPerSecond, 250 * 1024 * 1024),
-                    WriteFill = Scale(key + ".write", d.WriteBytesPerSecond, 180 * 1024 * 1024)
+                    ReadFill = Scale(driveKey + ".read", read, 250 * 1024 * 1024),
+                    WriteFill = Scale(driveKey + ".write", write, 180 * 1024 * 1024)
                 });
         }
 

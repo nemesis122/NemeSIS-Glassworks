@@ -8,9 +8,11 @@ using Xunit;
 public class RealSidebarTests
 {
     [Fact]
-    public void Only_the_two_approved_designs_are_packaged()
+    public void Glassworks_catalog_includes_both_originals_and_twenty_concepts()
     {
-        Assert.Equal(new[] { Designs.RealGlass, Designs.RealRack }, Designs.All.Select(d => d.Id));
+        Assert.Equal(22, Designs.All.Count);
+        Assert.Equal(Enumerable.Range(1,20), Designs.All.Skip(2).Select(d => d.GlassworksVariant));
+        Assert.Equal(new[] { Designs.RealGlass, Designs.RealRack }, Designs.All.Take(2).Select(d => d.Id));
         Assert.Equal(Designs.RealGlass, Designs.Get("glass-cylinders").Id);
         Assert.Equal("glassworks-settings.json", Edition.SettingsFile);
         Assert.All(Designs.All,d => Assert.True(d.IsRealSidebar()));
@@ -40,8 +42,8 @@ public class RealSidebarTests
         Assert.Contains(first.Texts, t => t.Owner == "CPU" && t.Text.Contains("49 °C"));
         Assert.Contains(first.Texts, t => t.Owner == "GPU" && t.Text.Contains("43 °C"));
         Assert.Contains(first.Texts, t => t.Owner == "CORES" && t.Text == "64%");
-        Assert.Contains(first.Texts, t => t.Owner == "DRIVES" && t.Text == input.Drives[0].Read);
-        Assert.Contains(first.Texts, t => t.Owner == "NETWORK" && t.Text == "340 Mbit/s");
+        Assert.Contains(first.Texts, t => t.Owner == "NVMe" && t.Text.Contains(input.Drives[0].Read));
+        Assert.Contains(first.Texts, t => t.Owner == "NETWORK" && t.Text.Contains("340 Mbit/s"));
         Assert.Contains(sweep.Texts, t => t.Owner == "CPU" && t.Text.Contains("99 °C"));
         Assert.Contains(sweep.Texts, t => t.Owner == "GPU" && t.Text.Contains("99 °C"));
         Assert.NotEqual(first.Hash,moving.Hash);
@@ -61,5 +63,28 @@ public class RealSidebarTests
             canvas.Flush();
             return (scene.Texts.ToArray(),Convert.ToHexString(SHA256.HashData(bitmap.GetPixelSpan())));
         }
+    }
+
+    [Fact]
+    public void The_drive_instrument_only_uses_volume_c()
+    {
+        var demo = Profiles.Get("amd-nvidia", 1);
+        var drive = demo.Disks[0];
+        var shared = demo with
+        {
+            Disks = [drive with { Letters = "D:", Temperature = 17 },
+                drive with { Letters = "D: C:", ReadBytesPerSecond = 8_000_000 }]
+        };
+        var settings = new VitraSettings();
+        var withoutLogicalRates = Assert.Single(new ReadoutBuilder().Build(shared, settings).Drives);
+        Assert.Equal("C:", withoutLogicalRates.Letters);
+        Assert.Equal("—", withoutLogicalRates.Read);
+        Assert.NotEqual(17, withoutLogicalRates.Temp);
+        var withLogicalRates = Assert.Single(new ReadoutBuilder().Build(
+            shared with { SystemVolumeRates = (1_048_576, 2_097_152) }, settings).Drives);
+        Assert.Equal("1.0 MB/s", withLogicalRates.Read);
+        Assert.Equal("2.0 MB/s", withLogicalRates.Write);
+        var otherDrive = shared with { Disks = [shared.Disks[0]], Volumes = [] };
+        Assert.Empty(new ReadoutBuilder().Build(otherDrive, settings).Drives);
     }
 }

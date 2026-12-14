@@ -1,25 +1,15 @@
-MIT License
+# NemeSIS Glassworks license scope
 
 Copyright (c) 2026 NemeSIS
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-Third-party parts keep their own licenses: LibreHardwareMonitorLib and the
-Open Hardware Monitor driverless subset (MPL-2.0, see lib/ and licenses/),
-Avalonia UI and SkiaSharp (MIT), Inter and Space Grotesk (SIL OFL 1.1).
+- The original NemeSIS Glassworks material released under MIT retains that
+  license. The original notice is in
+  licenses/NemeSIS-Glassworks-1.0.0-MIT.txt. The corresponding earlier
+  source snapshot is commit 21e49acd12a01e4c4cc0ed1d739e9b4492cc54e6.
+- New proprietary NemeSIS code, designs and artwork in the 22-design
+  edition are subject to licenses/Glassworks-1.1.0-Personal-Use.txt.
+  Public access to these files is not an additional open-source license
+  grant. This notice does not restrict rights already granted under MIT
+  or other applicable licenses.
+- Third-party components retain their respective licenses and notices.
+  See licenses/README.txt and the applicable files in licenses/ and lib/.

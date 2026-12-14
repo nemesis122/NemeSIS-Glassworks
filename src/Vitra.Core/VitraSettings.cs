@@ -149,6 +149,8 @@ public sealed class VitraSettings
 
     public void Clamp()
     {
+        // Older Glassworks settings may still select the removed dashboard.
+        Fullscreen = false;
         if (Migrated < 1)
         {
             foreach (string k in Sensors.Where(kv => !kv.Value && (kv.Key == "cpu.voltage" || kv.Key.StartsWith("board."))).Select(kv => kv.Key).ToList()) Sensors.Remove(k);

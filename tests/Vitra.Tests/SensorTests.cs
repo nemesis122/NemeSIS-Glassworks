@@ -32,14 +32,16 @@ public class SensorTests
     }
 
     [Fact]
-    public void A_switch_only_affects_its_own_area()
+    public void Older_sensor_switches_leave_required_glassworks_readings_visible()
     {
         var on = Build(new VitraSettings());
         var s = new VitraSettings { Sensors = { ["gpu.load"] = false, ["cpu.cores"] = false } };
         var off = Build(s);
         Assert.Equal(on.CpuRows.Count, off.CpuRows.Count);
-        Assert.Equal(on.GpuRows.Count - 1, off.GpuRows.Count);
-        Assert.Empty(off.Cores);
+        Assert.Contains(off.GpuRows, row => row.Key == "gpu.load");
+        Assert.Equal(on.GpuRows.Count, off.GpuRows.Count);
+        Assert.NotEmpty(off.Cores);
+        Assert.Equal(on.Cores.Count, off.Cores.Count);
         Assert.NotNull(off.Net);
         Assert.Equal(on.AllFans.Count, off.AllFans.Count);
         Assert.Equal(on.Drives.Count, off.Drives.Count);

@@ -4,19 +4,22 @@ using Vitra.Core;
 
 namespace Vitra.Render;
 
-/// <summary>The two full-height layouts of Sentinel Real share sensor bindings, with separate artwork and bezels.</summary>
+/// <summary>Glassworks full-height designs share sensor bindings and adapt their live instruments to each concept.</summary>
 internal sealed partial class RealSidebar(SKCanvas canvas, Ink ink, VitraSettings settings, Readout live, Readout visual,
-    float time, bool rack)
+    float time, Design design)
 {
     private static readonly ConcurrentDictionary<string, SKImage> Images = new();
     private static readonly Dictionary<string, string> Resources = typeof(RealSidebar).Assembly.GetManifestResourceNames()
-        .Where(name => name.StartsWith("real/",StringComparison.Ordinal))
+        .Where(name => name.StartsWith("real/",StringComparison.Ordinal) || name.StartsWith("concepts/",StringComparison.Ordinal))
         .ToDictionary(name => name.Replace('\\','/'),StringComparer.Ordinal);
     private static readonly SKColor Brass = new(221,164,83), Water = new(65,183,231), Heat = new(242,89,46);
     private static readonly SKColor Teal = new(57,221,209);
+    private bool rack => design.IsRealRack();
+    private int Variant => design.GlassworksVariant;
+    private int ConceptArtIndex => Variant > 0 ? Variant : design.Id == Designs.RealRack ? 6 : 1;
     private readonly Palette palette = new(settings);
     private bool Moving => settings.Animation && settings.FxHeroMotion;
-    private bool Trails => Moving && settings.FxOrbits;
+    private bool Trails => Moving;
     private bool Full => settings.Fullscreen;
     private float Sweep => Unit(visual.DesignSweepAmount);
 
@@ -84,14 +87,22 @@ internal sealed partial class RealSidebar(SKCanvas canvas, Ink ink, VitraSetting
         canvas.DrawRoundRect(area,12,12,paint);
     }
 
-    private void Panel(SKRect area, string title, Tone tone, string summary = "", SKColor? summaryColor = null)
+    private void Panel(SKRect area, string title, Tone tone, string summary = "", SKColor? summaryColor = null,
+        string hardwareName = "")
     {
-        ink.Owner = title;
+        ink.Owner = title == "NVMe · C:" ? "NVMe" : title;
         using var paint = new SKPaint { IsAntialias = true, Color = new SKColor(15,15,15,(byte)(255*palette.Opacity)) };
         canvas.DrawRoundRect(area,9,9,paint);
         paint.Style = SKPaintStyle.Stroke;
         paint.StrokeWidth = rack ? 1.12f : .8f;
-        paint.Color = rack ? new SKColor(162,121,78,185) : new SKColor(127,97,62,158);
+        paint.Color = Variant switch
+        {
+            3 or 8 => new SKColor(174,133,83,205),
+            4 or 9 => new SKColor(179,146,105,190),
+            5 or 6 => new SKColor(136,149,157,185),
+            7 => new SKColor(80,152,160,185),
+            _ => rack ? new SKColor(162,121,78,185) : new SKColor(127,97,62,158)
+        };
         canvas.DrawRoundRect(area,9,9,paint);
         if (settings.TextStrips)
         {
@@ -99,17 +110,23 @@ internal sealed partial class RealSidebar(SKCanvas canvas, Ink ink, VitraSetting
             canvas.DrawLine(area.Left+8,area.Top+25,area.Right-8,area.Top+25,paint);
         }
         float indent = area.Left+11;
-        if (rack)
-        {
-            paint.Style = SKPaintStyle.Fill;
-            paint.Color = palette.Heading(tone);
-            canvas.DrawCircle(indent+2,area.Top+13,2.7f,paint);
-            indent += 10;
-        }
-        ink.Text(title,indent,area.Top+19,Fonts.LabelBold,area.Width >= 290 ? 15 : 12,
-            palette.Heading(tone),maxWidth:area.Width * (summary.Length == 0 ? .82f : .39f));
-        ink.Text(summary,area.Right-11,area.Top+19,Fonts.NumberBold,area.Width >= 290 ? 15 : 12,
-            summaryColor ?? palette.Value,Align.Right,maxWidth:area.Width * .55f);
+        paint.Style = SKPaintStyle.Fill;
+        paint.Color = WorkshopGold;
+        canvas.Save();
+        canvas.RotateDegrees(45, indent + 2, area.Top + 13);
+        canvas.DrawRect(indent, area.Top + 11, 4, 4, paint);
+        canvas.Restore();
+        float baseline = area.Top + 19;
+        float titleSize = area.Width >= 290 ? 16 : 13;
+        float valueSize = area.Width >= 290 ? 15 : 12;
+        float titleRight = indent + 10 + ink.Text(title, indent + 10, baseline, WorkshopSerif, titleSize,
+            WorkshopIvory, maxWidth: area.Width * (summary.Length == 0 ? .82f : .39f));
+        float summaryWidth = Math.Max(1, area.Right - titleRight - 21);
+        if (title is "NVMe · C:" or "NETWORK")
+            valueSize = Fit(summary, valueSize, summaryWidth, Fonts.LabelSemi);
+        float valueWidth = ink.Text(summary, area.Right - 11, baseline, Fonts.LabelSemi, valueSize,
+            summaryColor ?? WorkshopIvory, Align.Right, maxWidth: summaryWidth);
+        DrawHardwareName(hardwareName, titleRight + 12, area.Right - 21 - valueWidth, baseline);
     }
 
     private void Processor(SKRect area, bool gpu)
@@ -119,21 +136,36 @@ internal sealed partial class RealSidebar(SKCanvas canvas, Ink ink, VitraSetting
         var load = loads.FirstOrDefault(row => row.Key == (gpu ? "gpu.load" : "cpu.load"));
         float activity = ToFull(load?.Fill ?? 0);
         float heat = HeatLevel(hero?.Temp);
-        string name = settings.ShowHardwareNames ? (gpu ? live.GpuName : live.CpuName) : "";
+        string name = HardwareName(gpu);
         string values = hero?.Temp is double temp ? $"{temp:0} °C" : "—";
         if (load != null) values += $"    {load.Value} %";
         var tone = gpu ? Tone.Gpu : Tone.Cpu;
-        Panel(area,gpu ? "GPU" : "CPU",tone,values,Palette.Warned(palette.Value,palette.TempK((gpu ? live.Gpu : live.Cpu)?.Temp)));
-        bool nameBelow = name.Length > 0 && area.Height >= 89;
-        var well = new SKRect(area.Left+9,area.Top+28,area.Right-9,area.Bottom-(nameBelow ? 23 : 8));
+        Panel(area, gpu ? "GPU" : "CPU", tone, values,
+            Palette.Warned(WorkshopIvory, palette.TempK((gpu ? live.Gpu : live.Cpu)?.Temp)), name);
+        var well = new SKRect(area.Left+9,area.Top+28,area.Right-9,area.Bottom-8);
         if (well.Height < 14) return;
-        var art = PaintArt(gpu ? "gpu" : "cpu",well);
-        if (gpu && rack) Piston(art,activity,heat);
-        else if (!gpu && !rack) Cylinders(art,activity,HeatLevel(hero?.Temp));
-        else Pipework(art,gpu,activity,heat);
-        if (nameBelow)
-            ink.Text(ShortName(name),area.MidX,area.Bottom-8,Fonts.LabelSemi,11.5f,palette.Label,Align.Center,
-                maxWidth:area.Width-22);
+        var art = Variant > 0 ? PaintConceptArt(gpu ? "gpu" : "cpu",well) : PaintArt(gpu ? "gpu" : "cpu",well);
+        if (Variant == 15 && !gpu && !art.Region.IsEmpty)
+        {
+            var crop = ConceptCrop("cpu", Variant, art.Image);
+            canvas.Save();
+            canvas.ClipRect(art.Region);
+            canvas.Translate(art.Region.Left, art.Region.Top);
+            canvas.Scale(art.Region.Width / crop.Width, art.Region.Height / crop.Height);
+            canvas.Translate(-crop.Left, -crop.Top);
+            DrawCascadeWater(art.Image, activity);
+            canvas.Restore();
+        }
+        if (Variant <= 0)
+        {
+            if (gpu && rack) Piston(art,activity,heat);
+            else if (!gpu && !rack) Cylinders(art,activity,HeatLevel(hero?.Temp));
+            else Pipework(art,gpu,activity,heat);
+        }
+        string part = gpu ? "gpu" : "cpu";
+        if (Variant > 0) DrawWorkshopArtMotion(art, part, activity, heat);
+        else Motif(art, part, activity, heat);
+
     }
 
     private void Cores(SKRect area)
@@ -142,9 +174,8 @@ internal sealed partial class RealSidebar(SKCanvas canvas, Ink ink, VitraSetting
         Panel(area,"CORES",Tone.Cpu,count == 0 ? "—" : $"{count}");
         if (count == 0 || area.Height < 49) return;
         float space = area.Width - 18, height = area.Height - 30;
-        int perRow = Math.Min(count,Math.Max(1,(int)(space / 29)));
-        int capacity = Math.Max(1,(int)(height/33));
-        perRow = Math.Max(perRow,(count + capacity - 1) / capacity);
+        // Glassworks keeps every core in one row; socket widths shrink to fit the entire CPU.
+        int perRow = count;
         int rows = (count + perRow - 1) / perRow;
         float stepY = height / rows;
         for (int i = 0; i < count; i++)
@@ -152,95 +183,112 @@ internal sealed partial class RealSidebar(SKCanvas canvas, Ink ink, VitraSetting
             int line = i / perRow, slot = i % perRow, inRow = Math.Min(perRow,count-line*perRow);
             float cell = Math.Min(82f,space/inRow), x = area.MidX + (slot-(inRow-1)/2f)*cell;
             float y = area.Top + 27 + stepY * line;
-            bool percent = cell >= 34 && stepY >= 61, indices = cell >= 16 && stepY >= 32;
-            float artHeight = stepY - (percent ? 29 : indices ? 15 : 3);
+            bool percent = stepY >= 61 && cell >= 15, indices = cell >= 12 && stepY >= 32;
+            float artHeight = stepY - (percent ? 27 : indices ? 15 : 3);
             if (artHeight >= 12)
             {
                 var art = PaintArt("core",SKRect.Create(x-cell*.46f,y,cell*.92f,artHeight));
                 float fill = Unit(visual.Cores[i] / 100);
-                float surface = .83f - fill * .61f;
+                float ripple = Moving ? MathF.Sin(time * 7 + i * .73f) * (.005f + .012f * fill) : 0;
+                float surface = .83f - fill * .61f + ripple;
                 FillVessel(art,.27f,.74f,.205f,rack ? .46f : .51f,.83f,surface,
                     rack ? Water : Brass);
             }
-            if (indices) ink.Text($"{i+1}",x,y+stepY-(percent ? 16 : 3),Fonts.Label,11,palette.Label,Align.Center);
-            if (percent) ink.Text($"{live.Cores[i]:0}%",x,y+stepY-3,Fonts.NumberBold,11,palette.Value,Align.Center);
+            if (indices) ink.Text($"{i+1}",x,y+stepY-(percent ? 16 : 3),Fonts.Label,11,WorkshopIvory,Align.Center);
+            if (percent)
+            {
+                string reading = $"{live.Cores[i]:0}%";
+                ink.Text(reading, x, y + stepY - 3, Fonts.LabelSemi,
+                    Fit(reading, cell >= 24 ? 10 : 8.5f, cell, Fonts.LabelSemi), WorkshopIvory, Align.Center);
+            }
         }
     }
 
     private void Storage(SKRect area)
     {
         var drive = live.Drives.FirstOrDefault();
-        string summary = drive?.Temp is double temp ? $"{temp:0} °C" : drive?.Letters ?? "—";
-        Panel(area,"DRIVES",Tone.Drive,summary);
-        bool beside = !rack && area.Width >= 242 || area.Height < 104;
-        var well = new SKRect(area.Left+9,area.Top+29,beside ? area.Left+area.Width*.61f : area.Right-9,
-            area.Bottom-(beside ? 8 : 35));
+        bool ratesBelow = design.Id == Designs.RealGlass && !settings.Horizontal;
+        string summary = ratesBelow ? Temperature(drive?.Temp) : DriveReadings(drive);
+        Panel(area,"NVMe · C:",Tone.Drive,summary);
+        var well = new SKRect(area.Left+9,area.Top+29,area.Right-9,area.Bottom-(ratesBelow ? 35 : 8));
+
         if (well.Height >= 13)
         {
-            var art = PaintArt("drive",well);
-            if (drive != null && Moving) Disk(art,ToFull(drive.ReadFill),ToFull(drive.WriteFill));
+            var art = PaintConceptArt("drive",well);
+            float activity = Math.Max(ToFull(drive?.ReadFill ?? 0), ToFull(drive?.WriteFill ?? 0));
+            if (Variant > 0) DrawWorkshopArtMotion(art, "drive", activity);
+            else DrawLegacyStorageMotion(art, ToFull(drive?.ReadFill ?? 0), ToFull(drive?.WriteFill ?? 0));
+            if (design.Id == Designs.RealGlass)
+                area.Bottom = Math.Min(area.Bottom, art.Region.Bottom + 31);
         }
-        Pair(area,beside,"READ",drive?.Read,"WRITE",drive?.Write,Tone.Down,Tone.Up);
-        if (live.Drives.Count > 1 && area.Width >= 210)
-        {
-            string others = string.Join("   ",live.Drives.Skip(1).Select(d => $"{d.Letters} {d.Read} / {d.Write}"));
-            ink.Text(others,area.Left+11,area.Bottom-4,Fonts.Label,11,palette.Label,maxWidth:area.Width-22);
-        }
+        if (ratesBelow) Pair(area, "READ", drive?.Read, "WRITE", drive?.Write);
     }
 
     private void Network(SKRect area)
     {
-        Panel(area,"NETWORK",Tone.Down);
         var net = live.Net;
-        bool beside = !rack && area.Width >= 242 || area.Height < 104;
-        var well = new SKRect(area.Left+9,area.Top+29,beside ? area.Left+area.Width*.60f : area.Right-9,
-            area.Bottom-(beside ? 8 : 34));
+        bool insideRing = design.Id == Designs.RealGlass && !settings.Horizontal;
+        string? rx = NetworkRate(net?.DownBytesPerSecond, net?.Down);
+        string? tx = NetworkRate(net?.UpBytesPerSecond, net?.Up);
+        Panel(area, "NETWORK", Tone.Down, insideRing ? "" : TrafficReadings(rx, tx));
+        bool roomForRingText = insideRing && area.Height >= 109;
+        var well = new SKRect(area.Left+9, area.Top+29, area.Right-9,
+            area.Bottom-(insideRing && !roomForRingText ? 34 : 8));
         if (well.Height >= 13)
         {
-            var art = PaintArt("network",well);
+            var art = Variant > 0 ? PaintConceptArt("network",well) : PaintArt("network",well);
             if (net != null && Trails)
             {
                 float down = NetworkLevel(net.DownBytesPerSecond,net.LinkBitsPerSecond,net.DownFill);
                 float up = NetworkLevel(net.UpBytesPerSecond,net.LinkBitsPerSecond,net.UpFill);
-                NetworkMotion(art,down,up);
+                if (Variant > 0) DrawWorkshopArtMotion(art, "network", down, upload: up);
+                else NetworkMotion(art,down,up);
+            }
+            Motif(art,"network",ToFull(Math.Max(net?.DownFill ?? 0,net?.UpFill ?? 0)),0);
+            if (roomForRingText && art.Region.Height >= 65)
+            {
+                var center = art.Point(.5f, .444f);
+                float textWidth = art.Region.Width * .69f;
+                float valueSize = area.Width >= 345 ? 15 : 12;
+                float spacing = Math.Min(17, art.Region.Height * .14f);
+                RingReading("DOWN", rx, center.Y - spacing);
+                RingReading("UP", tx, center.Y + spacing);
+                return;
+
+                void RingReading(string label, string? rate, float y)
+                {
+                    ink.Text(label, center.X, y - 3, Fonts.LabelSemi, 10, WorkshopGold, Align.Center);
+                    ink.Text(rate ?? "—", center.X, y + Math.Min(11, spacing), Fonts.LabelSemi, valueSize,
+                        WorkshopIvory, Align.Center, maxWidth: textWidth);
+                }
             }
         }
-        Pair(area,beside,"DOWN",NetworkRate(net?.DownBytesPerSecond,net?.Down),
-            "UP",NetworkRate(net?.UpBytesPerSecond,net?.Up),Tone.Down,Tone.Up);
+        if (insideRing) Pair(area, "DOWN", rx, "UP", tx);
     }
 
-    private void Pair(SKRect area, bool beside, string left, string? a, string right, string? b, Tone first, Tone second)
+    private static string DriveReadings(DriveRow? drive) =>
+        $"{Temperature(drive?.Temp)}   R {drive?.Read ?? "—"}   W {drive?.Write ?? "—"}";
+
+    private static string TrafficReadings(string? down, string? up) =>
+        $"↓ {down ?? "—"}   ↑ {up ?? "—"}";
+
+    private void Pair(SKRect area, string left, string? a, string right, string? b)
     {
-        bool drives = left == "READ";
-        float footer = drives && live.Drives.Count > 1 && area.Width >= 210 ? 15 : 0;
-        float x = beside ? area.Left + area.Width * .64f : area.Left + 11;
-        float baseline = area.Bottom - 9 - footer;
-        float valueSize = area.Width >= 345 ? 15 : 12, labelSize = 11;
-        if (beside)
+        float baseline = area.Bottom - 9;
+        float valueSize = area.Width >= 345 ? 15 : 12;
+        const float labelSize = 11;
+        float cell = area.Width / 2 - 12;
+        PairHalf(area.Left + 11, left, a);
+        PairHalf(area.MidX + 6, right, b);
+
+        void PairHalf(float start, string label, string? value)
         {
-            float available = area.Right-x-8;
-            float step = Math.Min(47,(area.Height-28-footer)/2);
-            baseline = Math.Min(baseline,area.MidY+step*.70f+10-footer/2);
-            float top = baseline - step;
-            if (step >= 26)
-            {
-                ink.Text(left,x,top-12,Fonts.LabelBold,labelSize,palette.Heading(first),maxWidth:available);
-                ink.Text(right,x,baseline-12,Fonts.LabelBold,labelSize,palette.Heading(second),maxWidth:available);
-            }
-            ink.Text(a ?? "—",x,top+2,Fonts.NumberBold,valueSize,palette.Value,maxWidth:available);
-            ink.Text(b ?? "—",x,baseline+2,Fonts.NumberBold,valueSize,palette.Value,maxWidth:available);
-        }
-        else
-        {
-            float cell = area.Width/2-12;
-            PairHalf(x,left,a,first);
-            PairHalf(area.MidX+6,right,b,second);
-            void PairHalf(float start, string label, string? value, Tone tone)
-            {
-                float labelWidth = Ink.Measure(label,Fonts.LabelBold,labelSize)+6;
-                ink.Text(label,start,baseline,Fonts.LabelBold,labelSize,palette.Heading(tone));
-                ink.Text(value ?? "—",start+labelWidth,baseline,Fonts.NumberBold,valueSize,palette.Value,maxWidth:cell-labelWidth);
-            }
+            float labelWidth = Ink.Measure(label, Fonts.LabelSemi, labelSize) + 6;
+            float available = cell - labelWidth;
+            string reading = value ?? "—";
+            ink.Text(label, start, baseline, Fonts.LabelSemi, labelSize, WorkshopGold);
+            ink.Text(reading, start + labelWidth, baseline, Fonts.LabelSemi,
+                Fit(reading, valueSize, available, Fonts.LabelSemi), WorkshopIvory);
         }
     }
 
@@ -290,6 +338,64 @@ internal sealed partial class RealSidebar(SKCanvas canvas, Ink ink, VitraSetting
         return art;
     }
 
+    private Artwork PaintConceptArt(string part, SKRect well)
+    {
+        var image = ConceptImage(ConceptArtIndex);
+        var source = ConceptCrop(part, ConceptArtIndex, image);
+        if (source.Width <= 0 || source.Height <= 0) return PaintArt(part,well);
+        float scale = Math.Min(well.Width / source.Width,well.Height / source.Height);
+        var rectangle = SKRect.Create(well.MidX-source.Width*scale/2,well.MidY-source.Height*scale/2,source.Width*scale,source.Height*scale);
+        using var paint = new SKPaint { IsAntialias = true, FilterQuality = SKFilterQuality.High };
+        canvas.DrawImage(image,source,rectangle,paint);
+        RemoveArtworkReadouts(part, image, source, rectangle);
+        return new Artwork(image,rectangle);
+    }
+
+    private SKImage ConceptImage(int index)
+    {
+        var entry = Designs.All.First(d => d.GlassworksVariant == index);
+        string suffix = index == 10 ? "unified-chassis" : entry.Id["glassworks-".Length..];
+        string key = $"concepts/{index:D2}-{suffix}.png";
+        return Images.GetOrAdd(key, k =>
+        {
+            using var stream = typeof(RealSidebar).Assembly.GetManifestResourceStream(Resources[k]) ?? throw new InvalidDataException(k);
+            return SKImage.FromEncodedData(stream) ?? throw new InvalidDataException(k);
+        });
+    }
+
+    /// <summary>Source rectangles isolate only the hardware illustration from each accepted concept sheet.</summary>
+    private static SKRect ConceptCrop(string part, int index, SKImage? image)
+    {
+        if (index > 10 && image != null)
+        {
+            var box = (index, part) switch
+            {
+                (11, "cpu") => CapillarySourceArtwork,
+                (18, "drive") => B(18, 516, 272, 556),
+                _ => WorkshopLayouts[index - 11].ArtFor(part)
+            };
+            return B(box.Left * image.Width / 380, box.Top * image.Height / 760,
+                box.Right * image.Width / 380, box.Bottom * image.Height / 760);
+        }
+        // left, top, right, bottom as normalized coordinates; concept sheets use three aspect ratios.
+        (float l,float t,float r,float b) = (index,part) switch
+        {
+            (1,"cpu") => (.10f,.085f,.90f,.275f), (1,"gpu") => (.06f,.50f,.94f,.575f), (1,"drive") => (.06f,.655f,.90f,.78f), (1,"network") => (.06f,.855f,.76f,.97f),
+            (2,"cpu") => (.22f,.11f,.78f,.27f), (2,"gpu") => (.22f,.50f,.78f,.605f), (2,"drive") => (.22f,.68f,.70f,.80f), (2,"network") => (.21f,.875f,.79f,.955f),
+            (3,"cpu") => (.03f,.105f,.97f,.29f), (3,"gpu") => (.03f,.535f,.97f,.61f), (3,"drive") => (.05f,.695f,.95f,.82f), (3,"network") => (.05f,.87f,.85f,.975f),
+            (4,"cpu") => (.11f,.102f,.89f,.23f), (4,"gpu") => (.12f,.405f,.89f,.615f), (4,"drive") => (.075f,.71f,.82f,.82f), (4,"network") => (.085f,.865f,.76f,.975f),
+            (5,"cpu") => (.25f,.08f,.76f,.255f), (5,"gpu") => (.18f,.43f,.84f,.55f), (5,"drive") => (.10f,.59f,.91f,.74f), (5,"network") => (.12f,.85f,.75f,.965f),
+            (6,"cpu") => (.18f,.105f,.82f,.225f), (6,"gpu") => (.17f,.44f,.84f,.545f), (6,"drive") => (.17f,.610f,.69f,.672f), (6,"network") => (.15f,.81f,.84f,.95f),
+            (7,"cpu") => (.10f,.115f,.90f,.24f), (7,"gpu") => (.09f,.46f,.91f,.58f), (7,"drive") => (.09f,.63f,.84f,.74f), (7,"network") => (.06f,.80f,.95f,.96f),
+            (8,"cpu") => (.16f,.13f,.76f,.22f), (8,"gpu") => (.20f,.45f,.80f,.55f), (8,"drive") => (.175f,.622f,.762f,.707f), (8,"network") => (.20f,.84f,.78f,.925f),
+            (9,"cpu") => (.23f,.11f,.63f,.275f), (9,"gpu") => (.21f,.51f,.78f,.605f), (9,"drive") => (.24f,.68f,.63f,.78f), (9,"network") => (.20f,.83f,.65f,.93f),
+            (10,"cpu") => (.18f,.13f,.83f,.31f), (10,"gpu") => (.20f,.42f,.80f,.56f), (10,"drive") => (.18f,.64f,.78f,.755f), (10,"network") => (.16f,.84f,.78f,.94f),
+            _ => (.1f,.1f,.9f,.9f)
+        };
+        float width = image?.Width ?? 1, height = image?.Height ?? 1;
+        return new SKRect(l*width,t*height,r*width,b*height);
+    }
+
     private void Feather(SKRect rect, SKPoint edge, SKPoint inside)
     {
         using var shader = SKShader.CreateLinearGradient(edge,inside,[SKColors.Transparent,SKColors.White],[0f,1f],SKShaderTileMode.Clamp);
@@ -297,7 +403,21 @@ internal sealed partial class RealSidebar(SKCanvas canvas, Ink ink, VitraSetting
         canvas.DrawRect(rect,mask);
     }
 
-    private static string ShortName(string name) => name.Replace("AMD ","").Replace("NVIDIA GeForce ","");
+    private string HardwareName(bool gpu) =>
+        settings.ShowHardwareNames ? (gpu ? live.GpuName : live.CpuName).Trim() : "";
+
+    private void DrawHardwareName(string name, float left, float right, float baseline)
+    {
+        const float size = 11;
+        float width = right - left;
+        if (string.IsNullOrWhiteSpace(name) || width < 52) return;
+        if (Ink.Measure(name, Fonts.LabelSemi, size) > width)
+        {
+            if (name.StartsWith("AMD ", StringComparison.OrdinalIgnoreCase)) name = name[4..];
+            if (name.StartsWith("NVIDIA ", StringComparison.OrdinalIgnoreCase)) name = name[7..];
+        }
+        ink.Text(name, left, baseline, Fonts.LabelSemi, size, WorkshopIvory, maxWidth: width);
+    }
     private static string? NetworkRate(double? bytes, string? fallback) => bytes is double value && double.IsFinite(value)
         ? $"{value/125_000:0.#} Mbit/s" : fallback;
     private float HeatLevel(double? temp) => settings.TempGradient ? Unit(((temp ?? 40)-40)/55) : 0;

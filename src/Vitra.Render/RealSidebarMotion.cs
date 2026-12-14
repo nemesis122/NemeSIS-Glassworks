@@ -37,6 +37,7 @@ internal sealed partial class RealSidebar
         paint.Color = colour.WithAlpha(187);
         paint.BlendMode = SKBlendMode.Color;
         canvas.DrawRect(filled,paint);
+        VesselBubbles(filled, colour, (.83f - level) / .61f, 13);
         canvas.Restore();
     }
 

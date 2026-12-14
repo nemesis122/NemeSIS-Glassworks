@@ -1,4 +1,5 @@
 using Avalonia.Input;
+using Avalonia.Automation;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -133,7 +134,7 @@ public sealed class SettingsWindow : Window
     {
         current = name;
         nav.Children.Clear();
-        foreach (string n in new[] { "Designs", "Position & Layout", "Sensors", "Colours", "Warnings", "Animation", "Extras", "About" })
+        foreach (string n in new[] { "Designs", "Layout", "Hardware", "Appearance", "Motion", "Alerts", "Remote", "About" })
         {
             bool on = n == name;
             var dotc = new Border { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(4), Background = on ? GoldB : Brush("#2A323C") };
@@ -151,12 +152,12 @@ public sealed class SettingsWindow : Window
         page.Content = name switch
         {
             "Designs" => DesignsPage(),
-            "Position & Layout" => PositionPage(),
-            "Sensors" => SensorsPage(),
-            "Colours" => ColoursPage(),
-            "Warnings" => WarningsPage(),
-            "Animation" => AnimationPage(),
-            "Extras" => ExtrasPage(),
+            "Layout" => PositionPage(),
+            "Hardware" => HardwarePage(),
+            "Appearance" => AppearancePage(),
+            "Motion" => MotionPage(),
+            "Alerts" => WarningsPage(),
+            "Remote" => ExtrasPage(),
             _ => AboutPage(),
         };
     }
@@ -166,6 +167,8 @@ public sealed class SettingsWindow : Window
     {
         var panel = new StackPanel { Spacing = 16 };
         var box = new TextBox { Text = search, Watermark = "Search designs…", Height = 40, VerticalContentAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(box, "Search designs");
+        AutomationProperties.SetAutomationId(box, "GlassworksDesignSearch");
         var fav = new ToggleButton { Content = "★ Favourites", IsChecked = favouritesOnly, Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(10) };
         var reset = new Button { Content = "Reset this page", Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(10) };
         var bar = new DockPanel { LastChildFill = true };
@@ -232,6 +235,8 @@ public sealed class SettingsWindow : Window
             BorderBrush = selected ? GoldB : Edge, BorderThickness = new Thickness(selected ? 2 : 1)
         };
         ToolTip.SetTip(card, d.Family);
+        AutomationProperties.SetName(card, d.Name);
+        AutomationProperties.SetAutomationId(card, d.Id);
         card.Click += (_, _) => Change(v => v.Design = d.Id, true);
         return card;
     }
@@ -264,7 +269,7 @@ public sealed class SettingsWindow : Window
         var edges = new UniformGrid { Columns = 4 };
         foreach (var (label, e) in new[] { ("Right", Vitra.Core.Edge.Right), ("Left", Vitra.Core.Edge.Left), ("Top", Vitra.Core.Edge.Top), ("Bottom", Vitra.Core.Edge.Bottom) })
         {
-            bool on = s.Edge == e && !s.Fullscreen;
+            bool on = s.Edge == e;
             var screen = new Border { Height = 96, CornerRadius = new CornerRadius(8), Background = Brush("#121822"), BorderBrush = Brush("#222A33"), BorderThickness = new Thickness(1) };
             var mark = new Border { Background = GoldB, CornerRadius = new CornerRadius(3), Opacity = 0.85 };
             switch (e)
@@ -277,38 +282,16 @@ public sealed class SettingsWindow : Window
             screen.Child = mark;
             var b = new Button { Content = new StackPanel { Spacing = 8, Children = { screen, Text(label, 14, Ink) } }, Padding = new Thickness(12), Margin = new Thickness(0, 0, 12, 0),
                 HorizontalAlignment = HorizontalAlignment.Stretch, Background = Card, CornerRadius = new CornerRadius(12), BorderBrush = on ? GoldB : Edge, BorderThickness = new Thickness(on ? 2 : 1) };
-            b.Click += (_, _) => Change(v => { v.Edge = e; v.Fullscreen = false; }, true);
+            b.Click += (_, _) => Change(v => v.Edge = e, true);
             edges.Children.Add(b);
         }
         p.Children.Add(edges);
-        // full screen dashboard: the whole monitor, two layouts. Back to the sidebar or bar with one of the four positions above.
-        var full = new UniformGrid { Columns = 2 };
-        foreach (var (label, on, act) in new (string, bool, Action<VitraSettings>)[] {
-            ("Full screen · hero in the middle", s.Fullscreen && s.FullscreenLayout != "left", v => { v.Fullscreen = true; v.FullscreenLayout = "middle"; }),
-            ("Full screen · hero on the left", s.Fullscreen && s.FullscreenLayout == "left", v => { v.Fullscreen = true; v.FullscreenLayout = "left"; }) })
-        {
-            var mon = new Grid { Height = 70, ColumnDefinitions = new ColumnDefinitions(label.Contains("middle") ? "*,1.3*,*" : label.Contains("left") ? "1.3*,*,*" : "*,*,*,0.6*") };
-            var screenBox = new Border { Height = 70, CornerRadius = new CornerRadius(8), Background = Brush("#121822"), BorderBrush = Brush("#222A33"), BorderThickness = new Thickness(1), Child = mon, Padding = new Thickness(4) };
-            int heroCol = label.Contains("middle") ? 1 : label.Contains("left") ? 0 : -1;
-            for (int c = 0; c < mon.ColumnDefinitions.Count; c++)
-            {
-                if (heroCol < 0 && c < 3) continue;
-                var m = new Border { CornerRadius = new CornerRadius(3), Margin = new Thickness(2), Background = c == heroCol || heroCol < 0 ? GoldB : Brush("#3A4552"), Opacity = c == heroCol || heroCol < 0 ? 0.85 : 0.9 };
-                Grid.SetColumn(m, c); mon.Children.Add(m);
-            }
-            var b = new Button { Content = new StackPanel { Spacing = 8, Children = { screenBox, Text(label, 13, Ink) } }, Padding = new Thickness(12), Margin = new Thickness(0, 12, 12, 0),
-                HorizontalAlignment = HorizontalAlignment.Stretch, Background = Card, CornerRadius = new CornerRadius(12), BorderBrush = on ? GoldB : Edge, BorderThickness = new Thickness(on ? 2 : 1) };
-            b.Click += (_, _) => Change(act, true);
-            full.Children.Add(b);
-        }
-        p.Children.Add(full);
         var screens = Screens.All.Select((sc, i) => ($"{i + 1} · {sc.Bounds.Width}×{sc.Bounds.Height}", i)).ToArray();
         if (screens.Length == 0) screens = new[] { ("1", 0) };
         var g = new UniformGrid { Columns = 2 };
         void Add(Control c) { c.Margin = new Thickness(0, 0, g.Children.Count % 2 == 0 ? 6 : 0, 12); if (g.Children.Count % 2 == 1) c.Margin = new Thickness(6, 0, 0, 12); g.Children.Add(c); }
         Add(Option("Monitor", "Where Glassworks is shown", Choice(screens, Math.Min(s.Screen, screens.Length - 1), v => Change(x => x.Screen = v, true))));
-        if (s.Fullscreen) { }
-        else if (s.Horizontal)
+        if (s.Horizontal)
         {
             Add(Option("Bar height", $"{s.BarHeight} px per row", Choice(new[] { ("180", 180), ("220", 220), ("260", 260) }, s.BarHeight, v => Change(x => x.BarHeight = v, true))));
             Add(Option("Bar rows", "1–3 rows on top of each other", Choice(new[] { ("1", 1), ("2", 2), ("3", 3) }, s.BarRows, v => Change(x => x.BarRows = v, true))));
@@ -320,9 +303,9 @@ public sealed class SettingsWindow : Window
             else Add(Option("Width", $"{s.SidebarWidth} px", Choice(new[] { ("320", 320), ("380", 380), ("440", 440), ("500", 500) }, s.SidebarWidth, v => Change(x => x.SidebarWidth = v, true))));
             Add(Option("Essentials", "Only the key values, large: temperature and load, memory, drives, network", Toggle(s.Essentials, v => Change(x => x.Essentials = v, true))));
         }
-        if (!s.Fullscreen) Add(Option("Reserve space", "Windows keep clear of Glassworks. Off: desktop icons stay where they are.", Toggle(s.ReserveSpace, v => Change(x => x.ReserveSpace = v))));
+        Add(Option("Reserve space", "Windows keep clear of Glassworks. Off: desktop icons stay where they are.", Toggle(s.ReserveSpace, v => Change(x => x.ReserveSpace = v))));
         Add(Option("Hide in full screen", "Games and videos on this monitor", Toggle(s.HideInFullscreen, v => Change(x => x.HideInFullscreen = v))));
-        if (!s.Fullscreen) Add(Option("Always on top", null, Toggle(s.Topmost, v => Change(x => x.Topmost = v))));
+        Add(Option("Always on top", null, Toggle(s.Topmost, v => Change(x => x.Topmost = v))));
         Add(Option("Start with Windows", "As administrator, without a UAC prompt at login", Toggle(Platform.AutostartEnabled, v => { if (!Platform.SetAutostart(v)) Show(current); })));
         Add(Option("Always as administrator", "Windows asks once, then Glassworks starts as administrator without a prompt – needed for all CPU and board values", Toggle(s.AlwaysAdmin, v => { Change(x => x.AlwaysAdmin = v); if (v && !Platform.IsAdministrator && !controller.Demo) { Platform.RestartElevated(); } })));
         {
@@ -337,6 +320,53 @@ public sealed class SettingsWindow : Window
         return p;
     }
 
+    // ---------------------------------------------------------------- Glassworks controls
+    private Control HardwarePage()
+    {
+        var p = new StackPanel { Spacing = 12 };
+        p.Children.Add(Heading("Hardware", "Glassworks keeps its core instruments connected: CPU and cores, GPU, storage activity and network traffic.", null));
+        p.Children.Add(Option("Sensor source", "Automatic is recommended. External providers take priority while they are running.",
+            Choice(new[] { ("Auto", SensorSource.Auto), ("Built-in", SensorSource.Builtin), ("AIDA64", SensorSource.Aida64), ("HWiNFO", SensorSource.HwInfo) }, s.SensorSource, v => Change(x => x.SensorSource = v, true))));
+        p.Children.Add(Option("Hardware names", "Show the detected CPU and GPU models in the instrument headers.", Toggle(s.ShowHardwareNames, v => { thumbs.Clear(); Change(x => x.ShowHardwareNames = v, true); })));
+        p.Children.Add(Option("Refresh rate", "How often Glassworks reads new hardware values.", Choice(new[] { ("0.5 s", 500), ("1 s", 1000), ("2 s", 2000), ("3 s", 3000), ("5 s", 5000) }, s.IntervalMs, v => Change(x => x.IntervalMs = v, true))));
+        if (!controller.Demo && !PawnIo.Installed) p.Children.Add(PawnIoOption());
+        Readout? r = controller.LastReadout;
+        if (r is not null && r.Limited)
+        {
+            var warning = Text(Platform.IsAdministrator ? "Some temperatures are missing. Install the PawnIO driver above to enable them." : "Some temperatures require administrator rights and the PawnIO driver.", 13, GoldB);
+            warning.TextWrapping = TextWrapping.Wrap;
+            var row = new StackPanel { Spacing = 10, Children = { warning } };
+            if (!Platform.IsAdministrator && !controller.Demo) row.Children.Add(Button("Restart as administrator", Platform.RestartElevated));
+            p.Children.Add(Box(row));
+        }
+        p.Children.Add(Option("Sensor report", "Save the sensors detected on this PC for troubleshooting.", Button("Save report", controller.SaveSensorReport)));
+        return p;
+    }
+
+    private Control AppearancePage()
+    {
+        var p = new StackPanel { Spacing = 12 };
+        p.Children.Add(Heading("Appearance", "All twelve designs share the dark glass, machined metal and illuminated coolant language.", () => { thumbs.Clear(); Change(v => v.ResetColours(), true); }));
+        p.Children.Add(Option("Accent palette", "Choose the color treatment for glass instruments.", Choice(new[] { ("Glassworks", true), ("NemeSIS", false) }, s.Colourful, v => { thumbs.Clear(); Change(x => x.Colourful = v, true); })));
+        p.Children.Add(Option("Temperature tint", "Cool stays blue; rising temperatures blend through warm tones to hot red in the liquid itself.", Toggle(s.TempGradient, v => { thumbs.Clear(); Change(x => x.TempGradient = v, true); })));
+        p.Children.Add(Option("Value text", "Keep readings bright for sidebar-size legibility.", Choice(new[] { ("Bright", "#EEF3F8"), ("White", "#FFFFFF"), ("Gold", "#E8B44A"), ("Cyan", "#5FD4FF") }, s.ValueColour, v => Change(x => x.ValueColour = v))));
+        p.Children.Add(Option("Labels", "Keep secondary labels readable against the dark panel.", Choice(new[] { ("Soft blue-grey", "#9FB0C2"), ("White", "#FFFFFF"), ("Gold", "#E8B44A") }, s.LabelColour, v => Change(x => x.LabelColour = v))));
+        return p;
+    }
+
+    private Control MotionPage()
+    {
+        var p = new StackPanel { Spacing = 12 };
+        p.Children.Add(Heading("Motion", "Coolant, core gauges, turbine parts and network light respond to the live readings. Switching designs keeps the full sensor sweep.", () => Change(v => { var d = new VitraSettings(); v.Animation = d.Animation; v.AnimationTempo = d.AnimationTempo; v.FxHeroMotion = d.FxHeroMotion; v.SoftDesignChange = d.SoftDesignChange; v.DesignSweep = d.DesignSweep; }, true)));
+        p.Children.Add(Option("Live motion", "Animate liquid flow and hardware according to load and activity.", Toggle(s.Animation, v => Change(x => x.Animation = v, true))));
+        p.Children.Add(Option("Motion speed", null, Choice(new[] { ("Slow", "slowest"), ("Calm", "slow"), ("Normal", "normal"), ("Fast", "fast") }, s.AnimationTempo, v => Change(x => x.AnimationTempo = v, true))));
+        p.Children.Add(Option("Fluid and mechanism motion", "Moves the coolant pulse and rotating parts according to live activity; temperature tint is controlled under Appearance.", Toggle(s.FxHeroMotion, v => Change(x => x.FxHeroMotion = v, true))));
+        p.Children.Add(Option("Design-change sweep", "The instruments briefly sweep to full scale, then return to live sensor values.", Toggle(s.DesignSweep, v => Change(x => x.DesignSweep = v, true))));
+        p.Children.Add(Option("Soft design change", "Blend smoothly when switching between designs.", Toggle(s.SoftDesignChange, v => Change(x => x.SoftDesignChange = v))));
+        return p;
+    }
+
+    // Legacy detail pages remain for compatibility with saved settings; Glassworks now exposes only its focused controls above.
     // ---------------------------------------------------------------- Sensors
     private Control SensorsPage()
     {
@@ -403,7 +433,7 @@ public sealed class SettingsWindow : Window
 
     public void Refresh(Readout r)
     {
-        if (current != "Sensors") return;
+        if (current != "Hardware") return;
         foreach (SensorSwitch f in r.Found) if (live.TryGetValue(f.Key, out var t)) t.Text = f.Live;
     }
 
@@ -465,7 +495,7 @@ public sealed class SettingsWindow : Window
     private Control WarningsPage()
     {
         var p = new StackPanel { Spacing = 12 };
-        p.Children.Add(Heading("Warnings", "Values turn red when they get too hot or the load is at its limit. The alarm shows a notice when CPU or GPU stays too hot.",
+        p.Children.Add(Heading("Alerts", "Values turn red when they get too hot or the load is at its limit. The alarm shows a notice when CPU or GPU stays too hot.",
             () => Change(v => { var d = new VitraSettings(); v.WarnColours = d.WarnColours; v.WarnTemp = d.WarnTemp; v.WarnLoad = d.WarnLoad; v.Alarm = d.Alarm; v.AlarmTemp = d.AlarmTemp; v.AlarmSeconds = d.AlarmSeconds; v.AlarmSound = d.AlarmSound; }, true)));
         p.Children.Add(Option("Red when hot", "Bars, values, glasses and 3D liquids glide to red", Toggle(s.WarnColours, v => { thumbs.Clear(); Change(x => x.WarnColours = v, true); })));
         if (s.WarnColours)
@@ -583,7 +613,7 @@ public sealed class SettingsWindow : Window
     private Control ExtrasPage()
     {
         var p = new StackPanel { Spacing = 12 };
-        p.Children.Add(Heading("Extras", "The sidebar on your phone – over your own Wi-Fi, no app.", () => Change(x => { var d = new VitraSettings(); x.PhoneView = d.PhoneView; x.PhonePort = d.PhonePort; x.PhoneSmooth = d.PhoneSmooth; }, true)));
+        p.Children.Add(Heading("Remote", "Open a read-only Glassworks view on a phone on your own Wi-Fi.", () => Change(x => { var d = new VitraSettings(); x.PhoneView = d.PhoneView; x.PhonePort = d.PhonePort; x.PhoneSmooth = d.PhoneSmooth; }, true)));
         p.Children.Add(Option("Phone view", "Off: nothing is reachable. On: phones in your Wi-Fi can open the sidebar. Only the picture is sent – nothing can be changed through it.",
             Toggle(s.PhoneView, v => Change(x => x.PhoneView = v, true))));
         p.Children.Add(Option("Port", "Change it only if another program uses this port", Choice(new[] { ("8765", 8765), ("8766", 8766), ("8080", 8080) }, s.PhonePort, v => Change(x => x.PhonePort = v, true))));
@@ -634,6 +664,7 @@ public sealed class SettingsWindow : Window
         p.Children.Add(PawnIoOption());
         p.Children.Add(Option("PawnIO button in the sidebar", "Shown while the driver is missing", Toggle(s.PawnIoHint, v => Change(x => x.PawnIoHint = v, true))));
         p.Children.Add(Option("Program file", Platform.ExePath, Text("", 1, Soft)));
+        p.Children.Add(Option("License", "Version 1.1.0 is free for personal, noncommercial use. Open-source components retain their own licenses.", Text("", 1, Soft)));
         p.Children.Add(Option("Exit Glassworks", null, Button("Exit", controller.Exit)));
         var credits = Text("Sensor libraries: LibreHardwareMonitor (MPL-2.0), Open Hardware Monitor driverless subset (MPL-2.0). QR codes: QRCoder (MIT). Fonts: Inter and Space Grotesk (SIL OFL 1.1).", 11, Soft);
         credits.TextWrapping = TextWrapping.Wrap;
